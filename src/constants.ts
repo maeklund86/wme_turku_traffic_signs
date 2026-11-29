@@ -24,6 +24,17 @@ export const SIGN_CATEGORY_CHECKBOX_CLASS = "turku-signs-category-checkbox";
 export const SIGN_CATEGORY_EXPAND_BUTTON_CLASS = "turku-signs-category-expand";
 export const SIGN_SUBCATEGORY_GROUP_CLASS = "turku-signs-subcategory-group";
 export const SIGN_SUBCATEGORY_LABEL_CLASS = "turku-signs-subcategory-label";
+/** The collapsible Sign Exclusion List block below the Sign Category filter. */
+export const SIGN_EXCLUSION_BLOCK_CLASS = "turku-signs-exclusion-block";
+export const SIGN_EXCLUSION_LABEL = "Excluded sign codes";
+export const SIGN_EXCLUSION_EMPTY_TEXT = "No excluded sign codes";
+export const SIGN_EXCLUSION_REMOVE_ALL_TEXT = "Remove all";
+export const SIGN_EXCLUSION_LIST_CLASS = "turku-signs-exclusion-list";
+export const SIGN_EXCLUSION_ROW_CLASS = "turku-signs-exclusion-row";
+export const SIGN_EXCLUSION_CODE_CLASS = "turku-signs-exclusion-code";
+export const SIGN_EXCLUSION_ACTION_CLASS = "turku-signs-exclusion-action";
+export const SIGN_EXCLUSION_ACTIONS_CLASS = "turku-signs-exclusion-actions";
+export const SIGN_EXCLUSION_EMPTY_CLASS = "turku-signs-exclusion-empty";
 /**
  * One-line notice the Sign Panel shows outside the Turku coverage extent,
  * where the toggle is disabled and nothing renders (spec §4.5, AC-17).
@@ -49,10 +60,14 @@ export const SIGN_ROW_BODY_CLASS = "turku-signs-row-body";
 export const SIGN_ROW_NAME_CLASS = "turku-signs-row-name";
 /** The Sign Category the row's sign code maps to. */
 export const SIGN_ROW_CATEGORY_CLASS = "turku-signs-row-category";
-/** Disclosure arrow shown only for a row with an extra note. */
+/** Disclosure arrow shown for a row with an extra note. */
 export const SIGN_ROW_DISCLOSURE_CLASS = "turku-signs-row-disclosure";
 /** The full notes a row expands to; absent when the sign has none. */
 export const SIGN_ROW_NOTES_FULL_CLASS = "turku-signs-row-notes-full";
+/** The detail area every selected row expands to: notes and the exclusion control. */
+export const SIGN_ROW_DETAIL_CLASS = "turku-signs-row-detail";
+/** The selected row's control that excludes its exact sign code. */
+export const SIGN_ROW_EXCLUDE_CLASS = "turku-signs-row-exclude";
 
 /**
  * Commit SHA the official sign SVGs are pinned to inside the asset URL

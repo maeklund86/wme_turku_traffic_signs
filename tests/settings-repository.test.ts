@@ -24,11 +24,12 @@ describe("SettingsRepository (Sign Panel persisted state)", () => {
       "speed-limits-unclassified",
       "priority",
     ] as const;
-    await repository.save({ showSigns: false, categoryFilter });
+    await repository.save({ showSigns: false, categoryFilter, excludedSignCodes: [] });
 
     await expect(repository.load()).resolves.toEqual({
       showSigns: false,
       categoryFilter,
+      excludedSignCodes: [],
     });
   });
 

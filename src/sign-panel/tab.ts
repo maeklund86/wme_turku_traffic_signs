@@ -11,16 +11,18 @@ import {
 } from "../constants";
 import type { BoundingBox } from "../data/bounding-box";
 import type { TrafficSign } from "../data/traffic-sign";
-import { filterSignsBySelection, type SignFilterKey } from "../data/sign-categories";
+import { filterSignsForDisplay, type SignFilterKey } from "../data/sign-categories";
 import { buildSpatialIndex, type SpatialIndex } from "../data/spatial-index";
 import { overlapsTurkuCoverage } from "../data/turku-coverage";
 import {
   DEFAULT_SIGN_PANEL_SETTINGS,
+  normalizeSignExclusions,
   type SettingsRepository,
   type SignPanelSettings,
 } from "../settings/settings-repository";
 import type { SignSelection } from "../sign-selection";
 import { openSignCategoryFilter, type SignCategoryFilter } from "./category-filter";
+import { openSignExclusionList, type SignExclusionList } from "./sign-exclusion-list";
 import { openSignList, type SignList } from "./sign-list";
 import { ensureSignPanelStyles } from "./styles";
 
@@ -51,6 +53,7 @@ export interface SignPanelTabDeps {
   layer: {
     setVisible(visible: boolean): Promise<void>;
     setCategoryFilter(categoryFilter: readonly SignFilterKey[] | null): Promise<void>;
+    setExcludedSignCodes(excludedSignCodes: readonly string[]): Promise<void>;
   };
   /** The selected Traffic Sign shared with the Visual Overlay. */
   selection: SignSelection;
@@ -81,6 +84,7 @@ interface SignPanelControls {
   toggle: HTMLInputElement;
   notice: HTMLElement;
   categoryFilter: SignCategoryFilter;
+  exclusions: SignExclusionList;
   list: SignList;
 }
 
@@ -112,6 +116,7 @@ export async function openSignPanelTab(deps: SignPanelTabDeps): Promise<SignPane
     currentSettings = await deps.settingsRepository.load();
     await applyFlag(tabControls, currentSettings.showSigns);
     await applyCategoryFilter(tabControls, currentSettings.categoryFilter);
+    await applyExcludedSignCodes(tabControls, currentSettings.excludedSignCodes);
     await applyCoverage(tabControls);
     await applySignList(tabControls);
   }
@@ -138,6 +143,8 @@ export async function openSignPanelTab(deps: SignPanelTabDeps): Promise<SignPane
         deps.selection,
         persistVisibility,
         persistCategoryFilter,
+        persistExclusions,
+        excludeSign,
         centerMapOnSign,
       );
     }
@@ -206,6 +213,14 @@ export async function openSignPanelTab(deps: SignPanelTabDeps): Promise<SignPane
     await deps.layer.setCategoryFilter(categoryFilter);
   }
 
+  async function applyExcludedSignCodes(
+    panelControls: SignPanelControls,
+    excludedSignCodes: readonly string[],
+  ): Promise<void> {
+    panelControls.exclusions.setExcluded(excludedSignCodes);
+    await deps.layer.setExcludedSignCodes(excludedSignCodes);
+  }
+
   /**
    * Coverage decides the panel's controls and nothing else: the toggle's
    * enabled state and the notice. It never touches the layer or its markers
@@ -235,9 +250,12 @@ export async function openSignPanelTab(deps: SignPanelTabDeps): Promise<SignPane
       deps.selection.clear();
       return;
     }
-    panelControls.list.render(
-      filterSignsBySelection(activeIndex.query(viewport), currentSettings.categoryFilter),
+    const display = filterSignsForDisplay(
+      activeIndex.query(viewport),
+      currentSettings.categoryFilter,
+      currentSettings.excludedSignCodes,
     );
+    panelControls.list.render(display.visible, display.excludedCount);
   }
 
   /**
@@ -277,6 +295,7 @@ export async function openSignPanelTab(deps: SignPanelTabDeps): Promise<SignPane
     const snapshot: SignPanelSettings = {
       ...settings,
       categoryFilter: settings.categoryFilter === null ? null : [...settings.categoryFilter],
+      excludedSignCodes: [...settings.excludedSignCodes],
     };
     settingsWriteQueue = settingsWriteQueue
       .catch(() => undefined)
@@ -303,6 +322,37 @@ export async function openSignPanelTab(deps: SignPanelTabDeps): Promise<SignPane
       console.error("[turku-signs] Failed to persist Sign Category filter", error);
     });
   }
+
+  /** Persists the Sign Exclusion List and applies it to the overlay and the list. */
+  function persistExclusions(excludedSignCodes: readonly string[]): void {
+    currentSettings = { ...currentSettings, excludedSignCodes };
+    void deps.layer.setExcludedSignCodes(excludedSignCodes).catch((error: unknown) => {
+      console.error("[turku-signs] Failed to apply Sign Exclusions", error);
+    });
+    void withAttachedControls(applySignList).catch((error: unknown) => {
+      console.error("[turku-signs] Failed to update the Sign Panel list", error);
+    });
+    void saveSettings(currentSettings).catch((error: unknown) => {
+      console.error("[turku-signs] Failed to persist Sign Exclusions", error);
+    });
+  }
+
+  /**
+   * Excludes the selected sign's exact code from both views, then clears the
+   * selection and leaves focus on the new entry's Remove control, where the
+   * pressed button used to be.
+   */
+  function excludeSign(sign: TrafficSign): void {
+    const excludedSignCodes = normalizeSignExclusions([
+      ...currentSettings.excludedSignCodes,
+      sign.signCode,
+    ]);
+    persistExclusions(excludedSignCodes);
+    deps.selection.clear();
+    const panelControls = attachedControls();
+    panelControls?.exclusions.setExcluded(excludedSignCodes);
+    panelControls?.exclusions.focusEntry(sign.signCode);
+  }
 }
 
 function isFiniteCoordinate(value: number | undefined): value is number {
@@ -316,12 +366,15 @@ function buildControls(
   selection: SignSelection,
   onVisibilityChange: (visible: boolean) => Promise<void>,
   onCategoryFilterChange: (categoryFilter: readonly SignFilterKey[] | null) => void,
+  onExcludedChange: (excludedSignCodes: readonly string[]) => void,
+  onExcludeSign: (sign: TrafficSign) => void,
   onRowActivate: (sign: TrafficSign) => void,
 ): SignPanelControls {
   const content = document.createElement("div");
   content.className = SIGN_PANEL_CONTENT_CLASS;
 
   const categoryFilter = openSignCategoryFilter(document, onCategoryFilterChange);
+  const exclusions = openSignExclusionList(document, onExcludedChange);
 
   const container = document.createElement("div");
   container.className = SIGN_VISIBILITY_CLASS;
@@ -338,11 +391,11 @@ function buildControls(
   notice.hidden = true;
 
   container.append(label, notice);
-  content.append(categoryFilter.element, container);
+  content.append(categoryFilter.element, exclusions.element, container);
 
   // Below the visibility block, above the permanent footer (which refresh()
   // appends last): the list is the tab's main content, not a control of its own.
-  const list = openSignList(document, content, selection, onRowActivate);
+  const list = openSignList(document, content, selection, onRowActivate, onExcludeSign);
   pane.append(content);
 
   toggle.addEventListener("change", () => {
@@ -351,7 +404,7 @@ function buildControls(
     });
   });
 
-  return { pane, tabLabel, toggle, notice, categoryFilter, list };
+  return { pane, tabLabel, toggle, notice, categoryFilter, exclusions, list };
 }
 
 /**

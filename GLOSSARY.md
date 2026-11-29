@@ -28,6 +28,14 @@ _Avoid_: Current sign, highlight, focus
 A grouping of traffic signs sharing a common regulatory function (e.g., speed limits, priority, parking).
 _Avoid_: Tag, folder, bucket
 
+**Sign Exclusion**:
+An exact sign code that the user has chosen to hide from the Visual Overlay and the Sign Panel.
+_Avoid_: Blacklist, ignore list, mute, hidden sign
+
+**Sign Exclusion List**:
+The set of Sign Exclusions the user keeps across sessions.
+_Avoid_: Blacklist, filter list, ignore list
+
 **Bounding Box**:
 The rectangular geographic coordinate boundary defined by the currently visible WME map viewport.
 _Avoid_: Screen box, tile box, crop

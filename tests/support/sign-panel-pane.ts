@@ -5,6 +5,7 @@ import {
   SIGN_LIST_HEADER_CLASS,
   SIGN_LIST_CLASS,
   SIGN_ROW_CLASS,
+  SIGN_ROW_DETAIL_CLASS,
   SIGN_ROW_NOTES_FULL_CLASS,
   SIGN_VISIBILITY_TOGGLE_CLASS,
 } from "../../src/constants";
@@ -95,6 +96,15 @@ export function listHeaderOf(pane: HTMLElement): HTMLElement {
   const header = pane.querySelector<HTMLElement>(`.${SIGN_LIST_HEADER_CLASS}`);
   if (!header) throw new Error("the sign list header was never rendered");
   return header;
+}
+
+/** The detail area a row expands to: notes when present, plus the exclusion control. */
+export function rowDetailsOf(row: HTMLButtonElement): HTMLElement {
+  const detail = row.nextElementSibling;
+  if (!(detail instanceof HTMLElement) || !detail.classList.contains(SIGN_ROW_DETAIL_CLASS)) {
+    throw new Error("the row has no detail area");
+  }
+  return detail;
 }
 
 /** The rendered list rows (the expand/disclosure buttons), in display order. */

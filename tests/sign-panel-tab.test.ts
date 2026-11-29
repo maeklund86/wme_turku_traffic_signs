@@ -28,6 +28,7 @@ import {
   listHeaderOf,
   noticeOf,
   paneOf,
+  rowDetailsOf,
   rowsOf,
   setCheckbox,
   toggleCheckbox,
@@ -47,7 +48,15 @@ function createFakeLayer() {
   const setCategoryFilter = vi.fn(
     async (_categoryFilter: readonly string[] | null): Promise<void> => undefined,
   );
-  return { setVisible, setCategoryFilter, layer: { setVisible, setCategoryFilter } };
+  const setExcludedSignCodes = vi.fn(
+    async (_excludedSignCodes: readonly string[]): Promise<void> => undefined,
+  );
+  return {
+    setVisible,
+    setCategoryFilter,
+    setExcludedSignCodes,
+    layer: { setVisible, setCategoryFilter, setExcludedSignCodes },
+  };
 }
 
 async function openTab(
@@ -205,7 +214,7 @@ describe("Sign Panel visibility control (AC-16)", () => {
     const { layer, repository, tab } = await openTab();
 
     await tab.refresh();
-    await repository.save({ showSigns: false, categoryFilter: null });
+    await repository.save({ showSigns: false, categoryFilter: null, excludedSignCodes: [] });
     await tab.refresh();
 
     expect(layer.setVisible).toHaveBeenLastCalledWith(false);
@@ -239,13 +248,18 @@ describe("Sign Panel visibility control (AC-16)", () => {
   it("keeps the category filter when the visibility flag changes", async () => {
     const { registerScriptTab, repository, tab } = await openTab();
 
-    await repository.save({ showSigns: true, categoryFilter: ["priority"] });
+    await repository.save({
+      showSigns: true,
+      categoryFilter: ["priority"],
+      excludedSignCodes: [],
+    });
     await tab.refresh();
     await toggleCheckbox(await paneOf(registerScriptTab), false);
 
     await expect(repository.load()).resolves.toEqual({
       showSigns: false,
       categoryFilter: ["priority"],
+      excludedSignCodes: [],
     });
   });
 });
@@ -278,7 +292,7 @@ describe("Sign Panel outside Turku coverage (AC-17)", () => {
   it("still shows the persisted flag, disabled, outside the coverage extent", async () => {
     const { registerScriptTab, repository, tab } = await openTab({ covered: false });
 
-    await repository.save({ showSigns: false, categoryFilter: null });
+    await repository.save({ showSigns: false, categoryFilter: null, excludedSignCodes: [] });
     await tab.refresh();
 
     const pane = await paneOf(registerScriptTab);
@@ -620,22 +634,23 @@ describe("Viewport-driven sign list (AC-20, AC-21, AC-24)", () => {
 
     const fullNotes = fullNotesOf(row!);
     expect(fullNotes.textContent).toBe(note);
-    expect(fullNotes.hidden).toBe(true);
+    expect(rowDetailsOf(row!).hidden).toBe(true);
     expect(row!.getAttribute("aria-expanded")).toBe("false");
 
     row!.click();
 
     expect(row!.getAttribute("aria-expanded")).toBe("true");
     expect(indicator.textContent).toBe("▾");
-    expect(fullNotes.hidden).toBe(false);
-    expect(row!.nextElementSibling).toBe(fullNotes);
+    expect(rowDetailsOf(row!).hidden).toBe(false);
+    // The note lives in the row's detail area, beside the exclusion control.
+    expect(row!.nextElementSibling?.contains(fullNotes)).toBe(true);
     // Inline disclosure: the list itself neither moves nor replaces itself.
     expect(pane.contains(fullNotes)).toBe(true);
     expect(rowsOf(pane)).toHaveLength(1);
 
     row!.click();
 
-    expect(fullNotes.hidden).toBe(true);
+    expect(rowDetailsOf(row!).hidden).toBe(true);
     expect(row!.getAttribute("aria-expanded")).toBe("false");
     expect(indicator.textContent).toBe("▸");
   });
@@ -652,7 +667,7 @@ describe("Viewport-driven sign list (AC-20, AC-21, AC-24)", () => {
 
     expect(row!.getAttribute("aria-pressed")).toBe("true");
     expect(row!.getAttribute("aria-expanded")).toBe("true");
-    expect(fullNotes.hidden).toBe(false);
+    expect(rowDetailsOf(row!).hidden).toBe(false);
   });
 
   it("filters by sign-code category and restores choice after viewport moves and ready", async () => {
@@ -700,17 +715,18 @@ describe("Viewport-driven sign list (AC-20, AC-21, AC-24)", () => {
     expect(visibleCodes()).toEqual(["C32_2", "C36_7", "C38", "B1"]);
   });
 
-  it("renders no note and no expansion when the registry has none (AC-21)", async () => {
+  it("renders no note but keeps the exclusion control reachable (AC-21)", async () => {
     const { registerScriptTab, tab } = await openTab({ signs: [NEARBY] });
 
     await tab.refresh();
 
-    const [row] = rowsOf(await paneOf(registerScriptTab));
+    const pane = await paneOf(registerScriptTab);
+    const [row] = rowsOf(pane);
     expect(row!.parentElement!.querySelector(`.${SIGN_ROW_NOTES_FULL_CLASS}`)).toBeNull();
-    expect(row!.querySelector(`.${SIGN_ROW_DISCLOSURE_CLASS}`)).toBeNull();
     row!.click();
     expect(row!.parentElement!.querySelector(`.${SIGN_ROW_NOTES_FULL_CLASS}`)).toBeNull();
-    expect(row!.getAttribute("aria-expanded")).toBe("false");
+    expect(row!.getAttribute("aria-expanded")).toBe("true");
+    expect(buttonNamed(pane, "Exclude C38")).toBeDefined();
   });
 
   it("clears stale rows and the selection when viewport bounds are unusable", async () => {
