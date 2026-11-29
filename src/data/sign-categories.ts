@@ -211,6 +211,34 @@ export function filterSignsBySelection(
   return signs.filter((sign) => selected.has(filterKeyForCode(sign.signCode)));
 }
 
+/** The view filter's result: what both views draw, and what exclusions hid. */
+export interface SignDisplay {
+  readonly visible: readonly TrafficSign[];
+  /** Signs that pass the category selection but carry an excluded code. */
+  readonly excludedCount: number;
+}
+
+/**
+ * The one predicate behind both views: a sign must pass the Sign Category
+ * selection and must not carry a Sign Exclusion, or list and markers disagree.
+ */
+export function filterSignsForDisplay(
+  signs: readonly TrafficSign[],
+  categoryFilter: readonly SignFilterKey[] | null,
+  excludedSignCodes: readonly string[],
+): SignDisplay {
+  const categorySigns = filterSignsBySelection(signs, categoryFilter);
+  if (excludedSignCodes.length === 0) return { visible: categorySigns, excludedCount: 0 };
+  const excluded = new Set(excludedSignCodes);
+  const visible: TrafficSign[] = [];
+  let excludedCount = 0;
+  for (const sign of categorySigns) {
+    if (excluded.has(sign.signCode)) excludedCount += 1;
+    else visible.push(sign);
+  }
+  return { visible, excludedCount };
+}
+
 /** The leaf that owns a code; unlisted codes in a subdivided category use its fallback child. */
 export function filterKeyForCode(signCode: string): SignFilterKey {
   const category = categoryForCode(signCode);

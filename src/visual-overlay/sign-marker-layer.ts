@@ -9,7 +9,7 @@ import { SIGN_LAYER_NAME } from "../constants";
 import type { BoundingBox } from "../data/bounding-box";
 import { buildSpatialIndex, type SpatialIndex } from "../data/spatial-index";
 import { sameTrafficSign, type TrafficSign } from "../data/traffic-sign";
-import { filterSignsBySelection, type SignFilterKey } from "../data/sign-categories";
+import { filterSignsForDisplay, type SignFilterKey } from "../data/sign-categories";
 import type { SignSelection } from "../sign-selection";
 import {
   MARKER_KIND_PROPERTY,
@@ -66,6 +66,8 @@ export interface SignMarkerLayer {
   setVisible(visible: boolean): Promise<void>;
   /** Changes which category-tree branches render, without reloading the dataset. */
   setCategoryFilter(categoryFilter: readonly SignFilterKey[] | null): Promise<void>;
+  /** Changes which exact sign codes render, without reloading the dataset. */
+  setExcludedSignCodes(excludedSignCodes: readonly string[]): Promise<void>;
   /** Replaces the viewport's filtered markers, preserving each source coordinate. */
   render(index: SpatialIndex): Promise<void>;
 }
@@ -84,10 +86,11 @@ export function openSignMarkerLayer(deps: SignMarkerLayerDeps): SignMarkerLayer 
   let renderedIndex: SpatialIndex = buildSpatialIndex([]);
   let renderedPositions = new Map<TrafficSign, number>();
   let categoryFilter: readonly SignFilterKey[] | null = null;
+  let excludedSignCodes: readonly string[] = [];
   let mapClickTimer: ReturnType<typeof setTimeout> | null = null;
   let markerClickAwaitingMapEvent = false;
 
-  return { setVisible, setCategoryFilter, render };
+  return { setVisible, setCategoryFilter, setExcludedSignCodes, render };
 
   async function ensureLayer(): Promise<void> {
     if (layerCreated) return;
@@ -130,8 +133,14 @@ export function openSignMarkerLayer(deps: SignMarkerLayerDeps): SignMarkerLayer 
   }
 
   async function setCategoryFilter(filter: readonly SignFilterKey[] | null): Promise<void> {
-    if (sameFilterSelection(categoryFilter, filter)) return;
+    if (sameList(categoryFilter, filter)) return;
     categoryFilter = filter;
+    if (hasRendered) await renderVisibleSigns();
+  }
+
+  async function setExcludedSignCodes(codes: readonly string[]): Promise<void> {
+    if (sameList(excludedSignCodes, codes)) return;
+    excludedSignCodes = codes;
     if (hasRendered) await renderVisibleSigns();
   }
 
@@ -174,7 +183,11 @@ export function openSignMarkerLayer(deps: SignMarkerLayerDeps): SignMarkerLayer 
       extent === null ? null : expandBounds(extent, viewportRect.width, viewportRect.height);
     const signsInView =
       queryBounds === null ? renderedIndex.signs : renderedIndex.query(queryBounds);
-    const visibleSigns = filterSignsBySelection(signsInView, categoryFilter);
+    const visibleSigns = filterSignsForDisplay(
+      signsInView,
+      categoryFilter,
+      excludedSignCodes,
+    ).visible;
     const selectedSign = deps.selection.current().sign;
     if (selectedSign !== null) {
       const visibleSelection = visibleSigns.find((sign) => sameTrafficSign(sign, selectedSign));
@@ -276,12 +289,9 @@ function expandBounds(bounds: BoundingBox, width: number, height: number): Bound
   ];
 }
 
-function sameFilterSelection(
-  left: readonly SignFilterKey[] | null,
-  right: readonly SignFilterKey[] | null,
-): boolean {
+function sameList<T>(left: readonly T[] | null, right: readonly T[] | null): boolean {
   if (left === null || right === null) return left === right;
-  return left.length === right.length && left.every((category, index) => category === right[index]);
+  return left.length === right.length && left.every((entry, index) => entry === right[index]);
 }
 
 /** One marker per sign: the registry key when present, else a position-based id. */

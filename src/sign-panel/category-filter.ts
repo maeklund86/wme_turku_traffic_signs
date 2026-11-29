@@ -16,6 +16,7 @@ import {
   SIGN_FILTER_KEYS,
   type SignFilterKey,
 } from "../data/sign-categories";
+import { createActionButton } from "./action-button";
 
 export interface SignCategoryFilter {
   /** The collapsible block placed at the top of the Sign Panel. */
@@ -51,9 +52,17 @@ export function openSignCategoryFilter(
   const selected = new Set<SignFilterKey>(SIGN_FILTER_KEYS);
   const controls: CategoryControl[] = [];
 
-  const selectAll = actionButton(document, "Select all");
+  const selectAll = createActionButton(
+    document,
+    "Select all",
+    SIGN_CATEGORY_FILTER_ACTION_CLASS,
+  );
   selectAll.addEventListener("click", () => setSelectedAndNotify(null));
-  const selectNone = actionButton(document, "Select none");
+  const selectNone = createActionButton(
+    document,
+    "Select none",
+    SIGN_CATEGORY_FILTER_ACTION_CLASS,
+  );
   selectNone.addEventListener("click", () => setSelectedAndNotify([]));
   actions.append(selectAll, selectNone);
 
@@ -176,12 +185,4 @@ function filterCheckbox(document: Document, accessibleName: string): HTMLInputEl
   checkbox.className = SIGN_CATEGORY_CHECKBOX_CLASS;
   checkbox.setAttribute("aria-label", accessibleName);
   return checkbox;
-}
-
-function actionButton(document: Document, label: string): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = SIGN_CATEGORY_FILTER_ACTION_CLASS;
-  button.textContent = label;
-  return button;
 }

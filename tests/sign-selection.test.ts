@@ -33,12 +33,12 @@ describe("Sign Selection", () => {
     });
   });
 
-  it("selects a Traffic Sign with no notes with its details closed", () => {
+  it("opens the detail area of a Traffic Sign with no notes", () => {
     const selection = openSignSelection();
 
     selection.select(WITHOUT_NOTES, "marker");
 
-    expect(selection.current()).toEqual({ sign: WITHOUT_NOTES, detailsOpen: false });
+    expect(selection.current()).toEqual({ sign: WITHOUT_NOTES, detailsOpen: true });
   });
 
   it("replaces the previous Traffic Sign and opens the new details", () => {
@@ -47,10 +47,10 @@ describe("Sign Selection", () => {
     selection.select(WITH_NOTES, "marker");
     selection.select(WITHOUT_NOTES, "panel");
 
-    expect(selection.current()).toEqual({ sign: WITHOUT_NOTES, detailsOpen: false });
+    expect(selection.current()).toEqual({ sign: WITHOUT_NOTES, detailsOpen: true });
   });
 
-  it("toggles details only while the selected Traffic Sign has notes", () => {
+  it("toggles details for every selected Traffic Sign", () => {
     const selection = openSignSelection();
     selection.select(WITH_NOTES, "marker");
 
@@ -98,13 +98,13 @@ describe("Sign Selection", () => {
     });
   });
 
-  it("closes details when a reconciled Traffic Sign loses its notes", () => {
+  it("keeps details open when a reconciled Traffic Sign loses its notes", () => {
     const selection = openSignSelection();
     selection.select(WITH_NOTES, "marker");
 
     selection.reconcile(sign("1", 22.2, 60.4, { notes: null }));
 
-    expect(selection.current().detailsOpen).toBe(false);
+    expect(selection.current().detailsOpen).toBe(true);
   });
 
   it("ignores a reconcile for a different Traffic Sign", () => {

@@ -7,6 +7,13 @@ import {
   SIGN_CATEGORY_LABEL_CLASS,
   SIGN_CATEGORY_LIST_CLASS,
   SIGN_CATEGORY_ROW_CLASS,
+  SIGN_EXCLUSION_ACTIONS_CLASS,
+  SIGN_EXCLUSION_ACTION_CLASS,
+  SIGN_EXCLUSION_BLOCK_CLASS,
+  SIGN_EXCLUSION_CODE_CLASS,
+  SIGN_EXCLUSION_EMPTY_CLASS,
+  SIGN_EXCLUSION_LIST_CLASS,
+  SIGN_EXCLUSION_ROW_CLASS,
   SIGN_LIST_CLASS,
   SIGN_LIST_HEADER_CLASS,
   SIGN_PANEL_CONTENT_CLASS,
@@ -14,7 +21,9 @@ import {
   SIGN_ROW_CATEGORY_CLASS,
   SIGN_ROW_CLASS,
   SIGN_ROW_CODE_CLASS,
+  SIGN_ROW_DETAIL_CLASS,
   SIGN_ROW_DISCLOSURE_CLASS,
+  SIGN_ROW_EXCLUDE_CLASS,
   SIGN_ROW_ICON_CLASS,
   SIGN_ROW_NAME_CLASS,
   SIGN_ROW_NOTES_FULL_CLASS,
@@ -91,6 +100,44 @@ const SIGN_PANEL_CSS = `
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_SUBCATEGORY_LABEL_CLASS} {
   min-height: 24px;
 }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_BLOCK_CLASS} { margin: 0 0 8px; }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_BLOCK_CLASS} > summary { cursor: pointer; font-weight: 600; }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_ACTIONS_CLASS} { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_ACTION_CLASS} {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid #888888;
+  border-radius: 999px;
+  background: #ffffff;
+  cursor: pointer;
+  white-space: normal;
+}
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_LIST_CLASS} {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_LIST_CLASS}[hidden],
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_ACTIONS_CLASS}[hidden] { display: none; }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_ROW_CLASS} {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_CODE_CLASS} {
+  flex: 1;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.08);
+  font-family: inherit;
+  font-size: 0.9em;
+  font-weight: 600;
+  padding: 0 3px;
+}
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_EXCLUSION_EMPTY_CLASS} { margin: 4px 0; color: #555555; }
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_LIST_CLASS} { list-style: none; margin: 0; padding: 0; }
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_LIST_CLASS} > li + li { margin-top: 8px; }
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_LIST_HEADER_CLASS} { margin: 8px 0 4px; font-weight: bold; }
@@ -120,7 +167,20 @@ const SIGN_PANEL_CSS = `
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_BODY_CLASS} { display: flex; flex-direction: column; min-width: 0; }
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_CATEGORY_CLASS} { color: #555555; font-size: 0.9em; }
 .${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_NAME_CLASS} { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_NOTES_FULL_CLASS} { padding: 2px 8px 4px ${SIGN_PLATE_WIDTH}px; }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_DETAIL_CLASS} {
+  display: grid;
+  gap: 4px;
+  padding: 2px 8px 4px ${SIGN_PLATE_WIDTH}px;
+}
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_DETAIL_CLASS}[hidden] { display: none; }
+.${SIGN_PANEL_CONTENT_CLASS} .${SIGN_ROW_EXCLUDE_CLASS} {
+  justify-self: start;
+  padding: 2px 8px;
+  border: 1px solid #888888;
+  border-radius: 999px;
+  background: #ffffff;
+  cursor: pointer;
+}
 `;
 
 /** Adds the stylesheet to the document's head once; later calls only re-check. */

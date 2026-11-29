@@ -14,12 +14,24 @@ export interface SignPanelSettings {
   readonly showSigns: boolean;
   /** Selected terminal category/subcategory keys; null means the whole tree. */
   readonly categoryFilter: readonly SignFilterKey[] | null;
+  /** Exact sign codes hidden from both views, sorted and unique. */
+  readonly excludedSignCodes: readonly string[];
 }
 
 export const DEFAULT_SIGN_PANEL_SETTINGS: SignPanelSettings = {
   showSigns: true,
   categoryFilter: null,
+  excludedSignCodes: [],
 };
+
+/** Drops non-codes, collapses duplicates, and sorts for a stable display order. */
+export function normalizeSignExclusions(codes: readonly unknown[]): readonly string[] {
+  const unique = new Set<string>();
+  for (const code of codes) {
+    if (typeof code === "string" && code.length > 0) unique.add(code);
+  }
+  return [...unique].sort();
+}
 
 export class SettingsRepository {
   constructor(
@@ -40,6 +52,7 @@ function serializeSettings(settings: SignPanelSettings): string {
   return JSON.stringify({
     showSigns: settings.showSigns,
     categoryFilter: settings.categoryFilter,
+    excludedSignCodes: settings.excludedSignCodes,
   });
 }
 
@@ -53,11 +66,18 @@ function parseSettings(raw: string | null): SignPanelSettings {
     return DEFAULT_SIGN_PANEL_SETTINGS;
   }
   if (!isPlainObject(parsed)) return DEFAULT_SIGN_PANEL_SETTINGS;
-  const { showSigns, categoryFilter } = parsed;
+  const { showSigns, categoryFilter, excludedSignCodes } = parsed;
   return {
     showSigns: typeof showSigns === "boolean" ? showSigns : DEFAULT_SIGN_PANEL_SETTINGS.showSigns,
     categoryFilter: parseCategoryFilter(categoryFilter),
+    excludedSignCodes: parseExcludedSignCodes(excludedSignCodes),
   };
+}
+
+/** Entries are never validated against the dataset: an unknown code matches nothing. */
+function parseExcludedSignCodes(value: unknown): readonly string[] {
+  if (!Array.isArray(value)) return DEFAULT_SIGN_PANEL_SETTINGS.excludedSignCodes;
+  return normalizeSignExclusions(value);
 }
 
 function parseCategoryFilter(value: unknown): readonly SignFilterKey[] | null {

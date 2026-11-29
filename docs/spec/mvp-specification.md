@@ -25,6 +25,7 @@ The script is strictly read-only and visual: it never writes to Waze objects and
   - Any backend server or intermediary proxy; everything runs client-side in the userscript.
   - Sign editing or submission of records back to the City of Turku.
   - Custom query builder / arbitrary attribute filters.
+  - Excluding an individual Traffic Sign by registry key, or excluding by code prefix or pattern (the Sign Category filter covers prefixes).
   - Free-text sign-code search in the Sign Panel; scoping the list to the WME selection (deferred, see map [#1](https://github.com/maeklund86/wme_turku_traffic_signs/issues/1) "Not yet specified").
 - **Boundary recorded in-product:** the Sign Panel footer carries the data attribution; the script is for private use until Waze accreditation is confirmed.
 
@@ -105,6 +106,11 @@ Per [#12](https://github.com/maeklund86/wme_turku_traffic_signs/issues/12) and [
 
 The filter matches prefixes at the start of `Varustelaji_koodi`. More-specific groups take precedence over broad code families; `Other` is the fallback. Letter families follow the [Government Decree on the Use of Traffic Control Devices (379/2020)](https://www.finlex.fi/fi/lainsaadanto/2020/379).
 
+Per [#42](https://github.com/maeklund86/wme_turku_traffic_signs/issues/42):
+
+- **Sign Exclusion List:** a collapsible block below the category filter, always present, showing `Excluded sign codes (N)` and one removable entry per code, plus `Remove all` when non-empty. A Sign Exclusion matches the full `Varustelaji_koodi` exactly (case-sensitive): excluding `C38` leaves `C38.1` visible. A sign must pass both the category selection and the exclusion list. Exclusions persist in userscript storage and are re-applied after every `wme-ready`. Entries are never validated against the dataset, so a code absent from the current data stays a valid entry.
+- **Excluding a sign:** every selected row expands into a detail area holding its notes (when present) and an `Exclude <code>` control. Pressing it hides every Traffic Sign with that exact code from both views, clears the selection, and moves focus to the new entry's `Remove <code>` control. Removing an entry or pressing `Remove all` restores the signs immediately and keeps focus inside the block. No exclusion action issues a network request.
+
 | Sign Category | `Varustelaji_koodi` prefixes |
 | --- | --- |
 | Speed limits | `C32`, `C33`, `C34`, `C35`, `C36_7`, `C36.7` |
@@ -119,7 +125,7 @@ The filter matches prefixes at the start of `Varustelaji_koodi`. More-specific g
 | Supplementary signs | `H` |
 | Other | Any code with no matching prefix, including numeric legacy codes |
 
-- **Viewport-driven sign list:** extent from `sdk.Map.getMapExtent()` (GeoJSON BBox `[left, bottom, right, top]`, WGS84), re-filtered client-side on `wme-map-move-end` against the in-memory spatial index — zero requests, no debounce. Header shows a count ("N signs in view"). Rows are self-contained: icon (CC0 SVG, or code plate where unmatched) + sign code + official name + truncated notes; a row **expands inline** for full notes — no popup, no list replacement.
+- **Viewport-driven sign list:** extent from `sdk.Map.getMapExtent()` (GeoJSON BBox `[left, bottom, right, top]`, WGS84), re-filtered client-side on `wme-map-move-end` against the in-memory spatial index — zero requests, no debounce. Header shows a count ("N signs in view") and adds ` (M excluded)` when the current viewport holds signs hidden by Sign Exclusions. Rows are self-contained: icon (CC0 SVG, or code plate where unmatched) + sign code + official name + truncated notes; a row **expands inline** for full notes and the exclusion control — no popup, no list replacement.
 - **Marker → panel resolution:** clicking a marker highlights and expands the matching list row, one selection at a time, and switches the sidebar to the script tab. Clicking the map with no sign clears the panel to its empty state. Details are never pushed to `Editing.setSelection`.
 - **Attribution footer:** permanent, non-dismissible — "Traffic sign data © City of Turku, CC BY 4.0" — visible in every mode including private testing.
 - **Language:** UI labels in English; all sign data rendered verbatim in Finnish (official registry values, never translated).
@@ -130,9 +136,9 @@ The filter matches prefixes at the start of `Varustelaji_koodi`. More-specific g
 | --- | --- |
 | Map | Bare official SVG markers on thin neutral posts; code-plate fallback for missing assets; no LayerSwitcher entry |
 | Sign Panel — header | Attribution footer (always visible); visibility checkbox |
-| Sign Panel — filter block | Sign Category chips, select-all/none, persisted |
-| Sign Panel — list | "N signs in view" count; self-contained inline-expanding rows |
-| Sign Panel — detail | Inline row expansion: sign code, sign name, notes (row hidden when null) |
+| Sign Panel — filter block | Sign Category chips, select-all/none, persisted; Sign Exclusion List with removable exact codes and Remove all |
+| Sign Panel — list | "N signs in view" count, with "(M excluded)" when the view hides signs; self-contained inline-expanding rows |
+| Sign Panel — detail | Inline row expansion: sign code, sign name, notes (row hidden when null), and the Exclude control |
 
 ## 6. Acceptance criteria
 
@@ -172,6 +178,10 @@ Testable; verify in a WME test environment with the script installed via Tamperm
 24. **AC-24** — All UI labels are English; all sign data (codes, names, notes) is verbatim Finnish registry values.
 25. **AC-25** — No code path calls `Editing.setSelection` or writes to any Waze object; nothing in the script mutates map data.
 26. **AC-26** — Overlapping marker icons are laid out without covering one another; short connector segments link the stack to its source point without crossing other icons; map movement recomputes the layout without changing feature coordinates.
+27. **AC-27** — Excluding a selected sign hides every Traffic Sign with that exact sign code from both the Visual Overlay and the list; a code that only extends it (for example `C38.1` when `C38` is excluded) stays visible.
+28. **AC-28** — The Sign Exclusion List persists in userscript storage and is re-applied after every `wme-ready`; entries can be removed one at a time or all at once, and the signs return immediately.
+29. **AC-29** — The list header counts only visible signs, so N matches the markers in the extent, and adds ` (M excluded)` when the current viewport holds signs hidden by exclusions.
+30. **AC-30** — Sign Exclusions compose with the Sign Category filter: a sign must pass both, changing one leaves the other unchanged, and no exclusion action issues a network request.
 
 ## 7. Implementation handoff notes
 

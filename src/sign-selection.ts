@@ -26,9 +26,9 @@ export interface SignSelectionChange extends SignSelectionState {
  */
 export interface SignSelection {
   current(): SignSelectionState;
-  /** Selects a sign; details open when the sign carries notes. */
+  /** Selects a sign; its detail area opens, even when the sign carries no notes. */
   select(sign: TrafficSign, source: SelectionOrigin): void;
-  /** Flips the inline details of the selected sign, if it has notes. */
+  /** Flips the inline details of the selected sign. */
   toggleDetails(): void;
   /** Clears the selection; each view drops the rows and highlights it owns. */
   clear(): void;
@@ -53,12 +53,14 @@ export function openSignSelection(): SignSelection {
 
   function select(sign: TrafficSign, source: SelectionOrigin): void {
     selected = sign;
-    detailsOpen = sign.notes !== null;
+    // The detail area carries the note and the exclusion control, so it opens
+    // for every selected sign, not only those with notes.
+    detailsOpen = true;
     notify(source);
   }
 
   function toggleDetails(): void {
-    if (selected === null || selected.notes === null) return;
+    if (selected === null) return;
     detailsOpen = !detailsOpen;
     notify("panel");
   }
@@ -73,7 +75,6 @@ export function openSignSelection(): SignSelection {
   function reconcile(sign: TrafficSign): void {
     if (selected === null || !sameTrafficSign(selected, sign)) return;
     selected = sign;
-    detailsOpen = detailsOpen && sign.notes !== null;
     notify("system");
   }
 

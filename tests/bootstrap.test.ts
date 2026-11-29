@@ -6,6 +6,7 @@ import { bootstrap, type SignDataDeps, type SdkHostWindow } from "../src/bootstr
 import {
   CACHE_TTL_MS,
   SIGN_LAYER_NAME,
+  SIGN_LIST_CLASS,
   SIGN_PANEL_SETTINGS_KEY,
   SIGN_ROW_CODE_CLASS,
   SIGN_ROW_SELECTED_CLASS,
@@ -26,6 +27,7 @@ import {
   listHeaderOf,
   noticeOf,
   paneOf,
+  rowDetailsOf,
   rowsOf,
   setCheckbox,
   toggleCheckbox,
@@ -379,14 +381,14 @@ describe("visual overlay wiring", () => {
   }
 
   async function readyWithSigns(signs: readonly TrafficSign[]) {
-    const { fake, resolveSdkInitialized, started } = bootWithSigns(signs);
+    const { fake, resolveSdkInitialized, started, storage, dataDeps } = bootWithSigns(signs);
     resolveSdkInitialized();
     await started;
     fake.emitWmeReady();
     await vi.waitFor(() => expect(fake.map.addFeatureToLayer).toHaveBeenCalledTimes(signs.length));
     const { tabLabel } = await fake.registerScriptTab.mock.results[0]!.value;
     const pane = await paneOf(fake.registerScriptTab);
-    return { fake, tabLabel, rows: rowsOf(pane), features: addedFeatures(fake) };
+    return { fake, tabLabel, rows: rowsOf(pane), features: addedFeatures(fake), storage, dataDeps };
   }
 
   it("handles async SDK failures from map-move event callbacks", async () => {
@@ -458,7 +460,7 @@ describe("visual overlay wiring", () => {
     expect(row!.getAttribute("aria-expanded")).toBe("true");
     expect(row!.getAttribute("aria-pressed")).toBe("true");
     expect(row!.textContent).toContain("First sign");
-    expect(fullNotesOf(row!).hidden).toBe(false);
+    expect(rowDetailsOf(row!).hidden).toBe(false);
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 
@@ -485,17 +487,17 @@ describe("visual overlay wiring", () => {
       }),
     ]);
     const [row] = rows;
-    const notes = fullNotesOf(row!);
+    const details = rowDetailsOf(row!);
 
     row!.click();
     expect(row!.getAttribute("aria-pressed")).toBe("true");
     expect(row!.getAttribute("aria-expanded")).toBe("true");
-    expect(notes.hidden).toBe(false);
+    expect(details.hidden).toBe(false);
 
     row!.click();
     expect(row!.getAttribute("aria-pressed")).toBe("true");
     expect(row!.getAttribute("aria-expanded")).toBe("false");
-    expect(notes.hidden).toBe(true);
+    expect(details.hidden).toBe(true);
     expect(fake.map.setMapCenter).toHaveBeenCalledTimes(2);
   });
 
@@ -512,7 +514,9 @@ describe("visual overlay wiring", () => {
     fake.emitMapClick();
 
     expect(row!.getAttribute("aria-pressed")).toBe("true");
-    expect(row!.getAttribute("aria-expanded")).toBe("false");
+    // Every selected row expands, because its detail area carries the exclusion
+    // control even when the registry has no note for the sign.
+    expect(row!.getAttribute("aria-expanded")).toBe("true");
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 
@@ -528,7 +532,7 @@ describe("visual overlay wiring", () => {
 
     expect(firstRow!.getAttribute("aria-pressed")).toBe("false");
     expect(firstRow!.getAttribute("aria-expanded")).toBe("false");
-    expect(fullNotesOf(firstRow!).hidden).toBe(true);
+    expect(rowDetailsOf(firstRow!).hidden).toBe(true);
     expect(secondRow!.getAttribute("aria-pressed")).toBe("true");
     expect(secondRow!.getAttribute("aria-expanded")).toBe("true");
   });
@@ -561,7 +565,7 @@ describe("visual overlay wiring", () => {
       const [refreshedRow] = rowsOf(pane);
       expect(refreshedRow?.getAttribute("aria-pressed")).toBe("true");
       expect(refreshedRow?.getAttribute("aria-expanded")).toBe("true");
-      expect(fullNotesOf(refreshedRow!).hidden).toBe(false);
+      expect(rowDetailsOf(refreshedRow!).hidden).toBe(false);
     });
 
     fake.map.getMapExtent.mockResolvedValue([22.09, 60.35, 22.2, 60.61]);
@@ -575,7 +579,7 @@ describe("visual overlay wiring", () => {
     const [returnedRow] = rowsOf(pane);
     expect(returnedRow!.getAttribute("aria-pressed")).toBe("false");
     expect(returnedRow!.getAttribute("aria-expanded")).toBe("false");
-    expect(fullNotesOf(returnedRow!).hidden).toBe(true);
+    expect(rowDetailsOf(returnedRow!).hidden).toBe(true);
   });
 
   it("shows a selected padded-edge Traffic Sign without changing the count, then removes it when its marker leaves view", async () => {
@@ -605,7 +609,7 @@ describe("visual overlay wiring", () => {
 
     const attachedWhenScrolled: boolean[] = [];
     const scrollIntoView = vi.fn(function (this: HTMLElement) {
-      attachedWhenScrolled.push(this.parentElement === pane.querySelector("ul"));
+      attachedWhenScrolled.push(this.parentElement === pane.querySelector(`.${SIGN_LIST_CLASS}`));
     });
     const scrollDescriptor = Object.getOwnPropertyDescriptor(
       HTMLElement.prototype,
@@ -634,7 +638,7 @@ describe("visual overlay wiring", () => {
       expect(rows[1]?.textContent).toContain("Edge Traffic Sign");
       expect(rows[1]?.getAttribute("aria-pressed")).toBe("true");
       expect(rows[1]?.getAttribute("aria-expanded")).toBe("true");
-      expect(fullNotesOf(rows[1]!).hidden).toBe(false);
+      expect(rowDetailsOf(rows[1]!).hidden).toBe(false);
     });
     expect(scrollIntoView).toHaveBeenCalledOnce();
     expect(scrollIntoView.mock.contexts[0]).toBe(rowsOf(pane)[1]?.parentElement);
@@ -721,7 +725,7 @@ describe("visual overlay wiring", () => {
     expect(row!.classList.contains(SIGN_ROW_SELECTED_CLASS)).toBe(false);
     expect(row!.getAttribute("aria-expanded")).toBe("false");
     expect(row!.getAttribute("aria-pressed")).toBe("false");
-    expect(fullNotesOf(row!).hidden).toBe(true);
+    expect(rowDetailsOf(row!).hidden).toBe(true);
   });
 
   it("ignores feature clicks from other layers", async () => {
@@ -780,6 +784,303 @@ describe("visual overlay wiring", () => {
         features.every((feature) => ["speed", "lane-speed"].includes(String(feature.id))),
       ).toBe(true);
     });
+  });
+
+  it("excludes every sign with the selected exact code from the list and the overlay", async () => {
+    const { fake, rows } = await readyWithSigns([
+      sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+      sign("variant", 22.251, 60.45, { signCode: "C38.1" }),
+      sign("neighbour", 22.252, 60.45, { signCode: "C39" }),
+    ]);
+    const pane = await paneOf(fake.registerScriptTab);
+    const rowFor = (code: string) =>
+      rows.find((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent === code)!;
+
+    rowFor("C38").click();
+    fake.map.addFeatureToLayer.mockClear();
+
+    buttonNamed(pane, "Exclude C38").click();
+
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["variant", "neighbour"]),
+    );
+    expect(
+      rowsOf(pane).map((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent),
+    ).toEqual(["C38.1", "C39"]);
+    expect(rowsOf(pane).every((row) => row.getAttribute("aria-pressed") === "false")).toBe(true);
+    expect(pane.textContent).toContain("Excluded sign codes (1)");
+  });
+
+  it("reports how many signs the current view hides behind exclusions", async () => {
+    const { fake, rows } = await readyWithSigns([
+      sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+      sign("excluded-too", 22.251, 60.45, { signCode: "C38" }),
+      sign("variant", 22.252, 60.45, { signCode: "C39" }),
+    ]);
+    const pane = await paneOf(fake.registerScriptTab);
+    const rowFor = (code: string) =>
+      rows.find((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent === code)!;
+
+    rowFor("C38").click();
+    buttonNamed(pane, "Exclude C38").click();
+
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"));
+
+    // A viewport that holds no excluded sign keeps the short, plain count.
+    fake.map.getMapExtent.mockResolvedValue([22.2519, 60.4499, 22.2525, 60.4505]);
+    fake.emitMapMoveEnd();
+
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view"));
+  });
+
+  it("keeps Sign Exclusions across a later wme-ready, without a fetch", async () => {
+    const { fake, rows, storage, dataDeps } = await readyWithSigns([
+      sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+      sign("neighbour", 22.251, 60.45, { signCode: "C39" }),
+    ]);
+    const pane = await paneOf(fake.registerScriptTab);
+    const [excludedRow] = rows;
+
+    excludedRow!.click();
+    fake.map.addFeatureToLayer.mockClear();
+    buttonNamed(pane, "Exclude C38").click();
+
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["neighbour"]),
+    );
+    // The pressed button disappeared with its row; focus landed on the undo.
+    expect(document.activeElement?.textContent).toBe("Remove C38");
+    await vi.waitFor(async () => {
+      expect((await new SettingsRepository(storage).load()).excludedSignCodes).toEqual(["C38"]);
+    });
+
+    fake.map.addFeatureToLayer.mockClear();
+    fake.emitWmeReady();
+
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["neighbour"]),
+    );
+    expect(pane.textContent).toContain("Excluded sign codes (1)");
+    expect(dataDeps.fetchDataset).not.toHaveBeenCalled();
+  });
+
+  it("removes Sign Exclusions one at a time or all at once, keeping focus in the block", async () => {
+    const { fake } = await readyWithSigns([
+      sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+      sign("excluded-too", 22.251, 60.45, { signCode: "C38" }),
+      sign("neighbour", 22.252, 60.45, { signCode: "C39" }),
+    ]);
+    const pane = await paneOf(fake.registerScriptTab);
+    const rowFor = (code: string) =>
+      rowsOf(pane).find((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent === code)!;
+    const visibleCodes = () =>
+      rowsOf(pane).map((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent);
+
+    rowFor("C38").click();
+    buttonNamed(pane, "Exclude C38").click();
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"));
+    rowFor("C39").click();
+    buttonNamed(pane, "Exclude C39").click();
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("0 signs in view (3 excluded)"));
+
+    buttonNamed(pane, "Remove C39").click();
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"));
+    expect(visibleCodes()).toEqual(["C39"]);
+    // Focus stays in the block, on the entry that remains.
+    expect(document.activeElement?.textContent).toBe("Remove C38");
+
+    buttonNamed(pane, "Remove all").click();
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("3 signs in view"));
+    expect(visibleCodes()).toEqual(["C38", "C38", "C39"]);
+    expect(pane.textContent).toContain("No excluded sign codes");
+    expect(document.activeElement?.tagName).toBe("SUMMARY");
+    expect(document.activeElement?.textContent).toBe("Excluded sign codes (0)");
+  });
+
+  it("composes Sign Exclusions with the Sign Category filter in both directions", async () => {
+    const { fake, rows } = await readyWithSigns([
+      sign("speed", 22.25, 60.45, { signCode: "C32_2" }),
+      sign("parking", 22.251, 60.45, { signCode: "C38" }),
+      sign("parking-variant", 22.252, 60.45, { signCode: "C38.1" }),
+    ]);
+    const pane = await paneOf(fake.registerScriptTab);
+    const visibleCodes = () =>
+      rowsOf(pane).map((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent);
+
+    const [parkingRow] = rows.filter(
+      (row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent === "C38",
+    );
+    parkingRow!.click();
+    buttonNamed(pane, "Exclude C38").click();
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("2 signs in view (1 excluded)"));
+
+    fake.map.addFeatureToLayer.mockClear();
+    buttonNamed(pane, "Select none").click();
+    await setCheckbox(pane, "Speed limits", true);
+
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view"));
+    expect(visibleCodes()).toEqual(["C32_2"]);
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["speed"]),
+    );
+
+    fake.map.addFeatureToLayer.mockClear();
+    buttonNamed(pane, "Select all").click();
+    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("2 signs in view (1 excluded)"));
+    expect(visibleCodes()).toEqual(["C32_2", "C38.1"]);
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["speed", "parking-variant"]),
+    );
+  });
+
+  it("drops malformed entries in a persisted Sign Exclusion List", async () => {
+    const storage = createMemoryStore();
+    await storage.setItem(
+      SIGN_PANEL_SETTINGS_KEY,
+      JSON.stringify({
+        showSigns: true,
+        categoryFilter: null,
+        excludedSignCodes: [7, "", "C38", "C38"],
+      }),
+    );
+    const { fake, resolveSdkInitialized, started } = bootWithSigns(
+      [
+        sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+        sign("neighbour", 22.251, 60.45, { signCode: "C39" }),
+      ],
+      storage,
+    );
+
+    resolveSdkInitialized();
+    await started;
+    fake.emitWmeReady();
+
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["neighbour"]),
+    );
+    const pane = await paneOf(fake.registerScriptTab);
+    expect(pane.textContent).toContain("Excluded sign codes (1)");
+  });
+
+  it("treats a wrong-typed Sign Exclusion List as empty", async () => {
+    const storage = createMemoryStore();
+    await storage.setItem(
+      SIGN_PANEL_SETTINGS_KEY,
+      JSON.stringify({ showSigns: true, categoryFilter: null, excludedSignCodes: "C38" }),
+    );
+    const { fake, resolveSdkInitialized, started } = bootWithSigns(
+      [
+        sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+        sign("neighbour", 22.251, 60.45, { signCode: "C39" }),
+      ],
+      storage,
+    );
+
+    resolveSdkInitialized();
+    await started;
+    fake.emitWmeReady();
+
+    await vi.waitFor(() => expect(fake.map.addFeatureToLayer).toHaveBeenCalledTimes(2));
+    const pane = await paneOf(fake.registerScriptTab);
+    expect(pane.textContent).toContain("No excluded sign codes");
+  });
+
+  it("keeps Sign Exclusions through a background dataset revalidation", async () => {
+    silenceConsole();
+    const fake = createFakeWmeSdk();
+    const { pageWindow, resolveSdkInitialized } = createFakePageWindow(
+      fake.sdk as unknown as WmeSDK,
+    );
+    const staleRecord = record("2026-10-01T00:00:00.000Z", NOW - CACHE_TTL_MS - 1000, [
+      sign("cached", 22.1, 60.4, { signCode: "C38" }),
+    ]);
+    const freshRecord = record("2026-11-11T00:00:00.000Z", NOW, [
+      sign("fresh-excluded", 22.2, 60.4, { signCode: "C38" }),
+      sign("fresh", 22.3, 60.4, { signCode: "B1" }),
+    ]);
+    const datasetStore = createFakeDatasetStore({ record: staleRecord });
+    let resolveFetch!: (value: SignDatasetRecord) => void;
+    const fetchDataset = vi.fn(
+      () =>
+        new Promise<SignDatasetRecord>((resolve) => {
+          resolveFetch = resolve;
+        }),
+    );
+    const started = bootstrap({
+      pageWindow,
+      document: globalThis.document,
+      storage: createMemoryStore(),
+      signData: { datasetStore, fetchDataset },
+    });
+
+    resolveSdkInitialized();
+    await started;
+    fake.emitWmeReady();
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["cached"]),
+    );
+    const pane = await paneOf(fake.registerScriptTab);
+    rowsOf(pane)[0]!.click();
+    buttonNamed(pane, "Exclude C38").click();
+    await vi.waitFor(() => expect(rowsOf(pane)).toHaveLength(0));
+
+    fake.map.addFeatureToLayer.mockClear();
+    resolveFetch(freshRecord);
+
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["fresh"]),
+    );
+    expect(
+      rowsOf(pane).map((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent),
+    ).toEqual(["B1"]);
+    expect(pane.textContent).toContain("Excluded sign codes (1)");
+  });
+
+  it("excludes a sign while the Visual Overlay is hidden", async () => {
+    const { fake } = await readyWithSigns([
+      sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+      sign("neighbour", 22.251, 60.45, { signCode: "C39" }),
+    ]);
+    const pane = await paneOf(fake.registerScriptTab);
+    const visibleCodes = () =>
+      rowsOf(pane).map((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent);
+
+    await toggleCheckbox(pane, false);
+    rowsOf(pane)[0]!.click();
+    fake.map.addFeatureToLayer.mockClear();
+    buttonNamed(pane, "Exclude C38").click();
+
+    await vi.waitFor(() => expect(visibleCodes()).toEqual(["C39"]));
+    await vi.waitFor(() =>
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["neighbour"]),
+    );
+
+    await toggleCheckbox(pane, true);
+    expect(fake.map.setLayerVisibility).toHaveBeenLastCalledWith({
+      layerName: SIGN_LAYER_NAME,
+      visibility: true,
+    });
+  });
+
+  it("opens with no Sign Exclusions when the stored settings are corrupt", async () => {
+    const storage = createMemoryStore();
+    await storage.setItem(SIGN_PANEL_SETTINGS_KEY, "not json");
+    const { fake, resolveSdkInitialized, started } = bootWithSigns(
+      [
+        sign("excluded", 22.25, 60.45, { signCode: "C38" }),
+        sign("neighbour", 22.251, 60.45, { signCode: "C39" }),
+      ],
+      storage,
+    );
+
+    resolveSdkInitialized();
+    await started;
+    fake.emitWmeReady();
+
+    await vi.waitFor(() => expect(fake.map.addFeatureToLayer).toHaveBeenCalledTimes(2));
+    const pane = await paneOf(fake.registerScriptTab);
+    expect(pane.textContent).toContain("No excluded sign codes");
+    expect(toggleOf(pane).checked).toBe(true);
   });
 
   it("filters warning families across the panel and overlay, including on viewport moves", async () => {
