@@ -7,7 +7,6 @@ export default defineConfig({
   lint: {
     ignorePatterns: [
       "**/*.md",
-      ".agents/skills/setup-ts-deep-modules/dependency-cruiser.config.cjs",
       "userscript.header.js",
     ],
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
