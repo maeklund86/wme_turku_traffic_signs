@@ -8,7 +8,8 @@
     "build": "esbuild src/main.ts --bundle --format=iife --target=es2022 --banner:js=\"$(cat userscript.header.js)\" --outfile=dist/wme-turku-traffic-signs.user.js",
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
-    "check": "npm run typecheck && npm run test"
+    "check": "npm run typecheck && npm run test",
+    "update-sdk": "node scripts/update-wme-sdk-typings.mjs"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",
