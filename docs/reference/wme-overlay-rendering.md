@@ -1,7 +1,7 @@
 # WME Overlay Rendering Reference
 
 Facts the Visual Overlay (and any later map-surface ticket) depends on, which
-are not in the spec, not in the vendored typings, and not in the `research/*`
+are not in the spec, not in the pinned typings, and not in the `research/*`
 branches. Everything here was read out of primary sources during implementation
 of [#16](https://github.com/maeklund86/wme_turku_traffic_signs/issues/16);
 each row says how, so a later reader can re-check rather than trust.
@@ -44,7 +44,7 @@ pointer, and clears itself when the layer is hidden.
 
 | Fact | Where verified |
 | --- | --- |
-| `Map.addLayer` accepts only `layerName`, `styleContext`, `styleRules`, `zIndexing`, and returns `void` | `wme-sdk-typings` (v2.378-6-g016d6916f4, vendored) |
+| `Map.addLayer` accepts only `layerName`, `styleContext`, `styleRules`, `zIndexing`, and returns `void` | `wme-sdk-typings` (v2.382-8-g2fdf5cd1cc, pinned) |
 | `addLayer` throws `InvalidStateError` when the layer name already exists | SDK docs, `index.SDK.Map` |
 | `LayerSwitcher.addLayerCheckbox` is the **only** path to a LayerSwitcher entry — never call it and the layer renders unlisted | SDK changelog v2.254; shipped scripts (Falcon Eye, WME Place Interface Enhancements) |
 | `Map.setLayerVisibility` / `isLayerVisible` (v2.247+); `Map.getMapExtent` (v2.229) | SDK docs |
