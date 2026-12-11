@@ -1,7 +1,7 @@
 # WME Overlay Rendering Reference
 
 Facts the Visual Overlay (and any later map-surface ticket) depends on, which
-are not in the spec, not in the vendored typings, and not in the `research/*`
+are not in the spec, not in the pinned typings, and not in the `research/*`
 branches. Everything here was read out of primary sources during implementation
 of [#16](https://github.com/maeklund86/wme_turku_traffic_signs/issues/16);
 each row says how, so a later reader can re-check rather than trust.

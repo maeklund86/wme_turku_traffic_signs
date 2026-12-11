@@ -44,12 +44,15 @@ beforeAll(async () => {
   sdk = (await import(scriptSpecifier)) as unknown as UpdateSdkScript;
 });
 
-function buildTarGz(members: Array<[string, string]>): BufferInstance {
+function buildTarGz(members: Array<[string, string] | [string, string, string]>): BufferInstance {
   const chunks: BufferInstance[] = [];
-  for (const [name, content] of members) {
+  for (const [name, content, prefix] of members) {
     const data = BufferImpl.from(content, "utf8");
     const header = BufferImpl.alloc(512);
     header.write(name, 0, "utf8");
+    if (prefix) {
+      header.write(prefix, 345, "utf8");
+    }
     header.write(data.length.toString(8).padStart(11, "0") + " ", 124, "ascii");
     header.write("0", 156, "ascii");
     chunks.push(header, data);
@@ -85,6 +88,14 @@ describe("pinned typings URL", () => {
     ).toBeNull();
   });
 
+  it("returns null for a segment that is not a typings version", () => {
+    expect(
+      sdk.versionFromPinUrl(
+        "https://web-assets.waze.com/wme_sdk_docs/production/bogus/wme-sdk-typings.tgz",
+      ),
+    ).toBeNull();
+  });
+
   it("accepts only full Waze typings version strings", () => {
     expect(sdk.isValidSdkVersion("v2.382-8-g2fdf5cd1cc")).toBe(true);
     expect(sdk.isValidSdkVersion("latest")).toBe(false);
@@ -97,6 +108,7 @@ describe("pinned typings URL", () => {
     expect(sdk.compareSdkVersions("v2.382-8-g2fdf5cd1cc", "v2.378-6-g016d6916f4")).toBeGreaterThan(0);
     expect(sdk.compareSdkVersions("v2.378-6-g016d6916f4", "v2.382-8-g2fdf5cd1cc")).toBeLessThan(0);
     expect(sdk.compareSdkVersions("v2.382-8-g2fdf5cd1cc", "v2.382-8-g2fdf5cd1cc")).toBe(0);
+    expect(sdk.compareSdkVersions("v2.382-8-g0000000", "v2.382-8-g2fdf5cd1cc")).toBeLessThan(0);
   });
 
   it("replaces only the typings URL text in package.json", () => {
@@ -198,6 +210,12 @@ describe("tarball member reading", () => {
       "tarball member not found: package/index.d.ts",
     );
   });
+
+  it("reads a member whose name is split across the ustar prefix field", () => {
+    const prefix = "package/" + "a".repeat(40);
+    const tarball = buildTarGz([["index.d.ts", 'declare const READY: "ready";\n', prefix]]);
+    expect(sdk.readTarballMember(tarball, `${prefix}/index.d.ts`)).toBe('declare const READY: "ready";\n');
+  });
 });
 
 describe("declaration diff lines", () => {
@@ -213,5 +231,14 @@ describe("declaration diff lines", () => {
   it("returns no lines when the declarations are unchanged", () => {
     const text = 'declare const READY: "ready";\n';
     expect(sdk.declarationDiffLines(text, text)).toEqual([]);
+  });
+
+  it("reports reordered declarations instead of calling them unchanged", () => {
+    const before = 'declare const FIRST: "first";\ndeclare const SECOND: "second";\n';
+    const after = 'declare const SECOND: "second";\ndeclare const FIRST: "first";\n';
+    expect(sdk.declarationDiffLines(before, after)).toEqual([
+      '- declare const FIRST: "first";',
+      '+ declare const FIRST: "first";',
+    ]);
   });
 });

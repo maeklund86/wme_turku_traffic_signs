@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
-const SDK_VERSION_PATTERN = /^v(\d+)\.(\d+)-(\d+)-g[0-9a-f]+$/;
+const SDK_VERSION_PATTERN = /^v(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)$/;
 const PIN_URL_PATTERN = /\/production\/([^/]+)\/wme-sdk-typings\.tgz$/;
+const ENTRY_NOT_FOUND_MESSAGE = 'wme-sdk-typings entry not found in package.json';
 
 export function isValidSdkVersion(value) {
     return typeof value === 'string' && SDK_VERSION_PATTERN.test(value);
@@ -20,7 +21,7 @@ export function versionFromPinUrl(url) {
         return null;
     }
     const match = url.match(PIN_URL_PATTERN);
-    if (!match || match[1] === 'latest') {
+    if (!match || !isValidSdkVersion(match[1])) {
         return null;
     }
     return match[1];
@@ -36,7 +37,10 @@ export function compareSdkVersions(a, b) {
                 return diff;
             }
         }
-        return 0;
+        if (partsA[4] === partsB[4]) {
+            return 0;
+        }
+        return partsA[4] < partsB[4] ? -1 : 1;
     }
     if (a === b) {
         return 0;
@@ -47,7 +51,7 @@ export function compareSdkVersions(a, b) {
 export function replaceTypingsUrl(packageJsonText, newUrl) {
     const entryPattern = /("wme-sdk-typings"\s*:\s*")[^"]*(")/;
     if (!entryPattern.test(packageJsonText)) {
-        throw new Error('wme-sdk-typings entry not found in package.json');
+        throw new Error(ENTRY_NOT_FOUND_MESSAGE);
     }
     return packageJsonText.replace(entryPattern, `$1${newUrl}$2`);
 }
@@ -86,31 +90,52 @@ export function declarationDiffLines(oldText, newText) {
             .split('\n')
             .map((line) => line.trim())
             .filter((line) => line.length > 0);
-    const countLines = (lines) => {
-        const counts = new Map();
-        for (const line of lines) {
-            counts.set(line, (counts.get(line) || 0) + 1);
-        }
-        return counts;
-    };
-    const takeUnmatched = (lines, otherCounts) => {
-        const remaining = new Map(otherCounts);
-        const unmatched = [];
-        for (const line of lines) {
-            const count = remaining.get(line) || 0;
-            if (count > 0) {
-                remaining.set(line, count - 1);
-            } else {
-                unmatched.push(line);
-            }
-        }
-        return unmatched;
-    };
     const oldLines = meaningfulLines(oldText);
     const newLines = meaningfulLines(newText);
-    const removed = takeUnmatched(oldLines, countLines(newLines));
-    const added = takeUnmatched(newLines, countLines(oldLines));
-    return [...removed.map((line) => `- ${line}`), ...added.map((line) => `+ ${line}`)];
+
+    let prefix = 0;
+    while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) {
+        prefix += 1;
+    }
+    let oldEnd = oldLines.length;
+    let newEnd = newLines.length;
+    while (oldEnd > prefix && newEnd > prefix && oldLines[oldEnd - 1] === newLines[newEnd - 1]) {
+        oldEnd -= 1;
+        newEnd -= 1;
+    }
+    const oldMiddle = oldLines.slice(prefix, oldEnd);
+    const newMiddle = newLines.slice(prefix, newEnd);
+    const width = newMiddle.length + 1;
+    const lengths = new Uint32Array((oldMiddle.length + 1) * width);
+    for (let i = oldMiddle.length - 1; i >= 0; i -= 1) {
+        for (let j = newMiddle.length - 1; j >= 0; j -= 1) {
+            lengths[i * width + j] =
+                oldMiddle[i] === newMiddle[j]
+                    ? lengths[(i + 1) * width + j + 1] + 1
+                    : Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1]);
+        }
+    }
+
+    const diffLines = [];
+    let oldIndex = 0;
+    let newIndex = 0;
+    while (oldIndex < oldMiddle.length || newIndex < newMiddle.length) {
+        if (oldIndex < oldMiddle.length && newIndex < newMiddle.length && oldMiddle[oldIndex] === newMiddle[newIndex]) {
+            oldIndex += 1;
+            newIndex += 1;
+        } else if (
+            newIndex < newMiddle.length &&
+            (oldIndex >= oldMiddle.length ||
+                lengths[oldIndex * width + newIndex + 1] > lengths[(oldIndex + 1) * width + newIndex])
+        ) {
+            diffLines.push(`+ ${newMiddle[newIndex]}`);
+            newIndex += 1;
+        } else {
+            diffLines.push(`- ${oldMiddle[oldIndex]}`);
+            oldIndex += 1;
+        }
+    }
+    return diffLines;
 }
 
 export function removeTypingsLockEntry(lockText) {
@@ -125,8 +150,7 @@ export function removeTypingsLockEntry(lockText) {
     return lockText.endsWith('\n') ? `${rendered}\n` : rendered;
 }
 
-const LATEST_TYPINGS_URL = 'https://web-assets.waze.com/wme_sdk_docs/production/latest/wme-sdk-typings.tgz';
-const MAX_DIFF_LINES_TO_PRINT = 200;
+const LATEST_TYPINGS_URL = pinUrlForVersion('latest');
 
 function npmBinaryName() {
     return process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -158,6 +182,37 @@ function versionInsideTarball(buffer) {
     return JSON.parse(readTarballMember(buffer, 'package/package.json')).version;
 }
 
+function assertManifestsClean(repoRoot) {
+    const dirtyCheck = spawnSync('git', ['status', '--porcelain', '--', 'package.json', 'package-lock.json'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+    });
+    if (dirtyCheck.error || dirtyCheck.status !== 0) {
+        throw new Error('Could not run git status. Run this command inside a git clone.');
+    }
+    if (dirtyCheck.stdout.trim().length > 0) {
+        throw new Error(
+            `Uncommitted changes in package.json or package-lock.json:\n${dirtyCheck.stdout}Commit or revert them first, then run again.`,
+        );
+    }
+}
+
+async function printDeclarationDiff(currentVersion, targetVersion, targetBuffer) {
+    const currentBuffer = await downloadBuffer(pinUrlForVersion(currentVersion));
+    const diffLines = declarationDiffLines(
+        readTarballMember(currentBuffer, 'package/index.d.ts'),
+        readTarballMember(targetBuffer, 'package/index.d.ts'),
+    );
+    console.log(`Typings declaration diff (${currentVersion} -> ${targetVersion}):`);
+    if (diffLines.length === 0) {
+        console.log('(no declaration changes)');
+    } else {
+        for (const line of diffLines) {
+            console.log(line);
+        }
+    }
+}
+
 export async function main(argv = process.argv.slice(2)) {
     const repoRoot = process.cwd();
     if (argv.length > 1) {
@@ -168,18 +223,7 @@ export async function main(argv = process.argv.slice(2)) {
         throw new Error(`Invalid typings version: ${explicitVersion}`);
     }
 
-    const dirtyCheck = spawnSync('git', ['status', '--porcelain', '--', 'package.json', 'package-lock.json'], {
-        cwd: repoRoot,
-        encoding: 'utf8',
-    });
-    if (dirtyCheck.error) {
-        throw new Error('Could not run git status. Run this command inside a git clone.');
-    }
-    if (dirtyCheck.stdout.trim().length > 0) {
-        throw new Error(
-            `Uncommitted changes in package.json or package-lock.json:\n${dirtyCheck.stdout}Commit or revert them first, then run again.`,
-        );
-    }
+    assertManifestsClean(repoRoot);
 
     const packageJsonPath = join(repoRoot, 'package.json');
     const packageLockPath = join(repoRoot, 'package-lock.json');
@@ -187,32 +231,33 @@ export async function main(argv = process.argv.slice(2)) {
     const packageJson = JSON.parse(packageJsonText);
     const currentUrl = packageJson.devDependencies?.['wme-sdk-typings'];
     if (!currentUrl) {
-        throw new Error('wme-sdk-typings entry not found in package.json');
+        throw new Error(ENTRY_NOT_FOUND_MESSAGE);
     }
     const lockText = readFileSync(packageLockPath, 'utf8');
     const lockVersion = JSON.parse(lockText).packages?.['node_modules/wme-sdk-typings']?.version || null;
     const currentVersion = versionFromPinUrl(currentUrl) ?? lockVersion;
 
-    let targetVersion;
+    let targetVersion = explicitVersion || null;
     let targetBuffer;
     if (explicitVersion) {
-        targetVersion = explicitVersion;
         targetBuffer = await downloadBuffer(pinUrlForVersion(targetVersion));
     } else {
         targetBuffer = await downloadBuffer(LATEST_TYPINGS_URL);
-        targetVersion = versionInsideTarball(targetBuffer);
+    }
+    const internalVersion = versionInsideTarball(targetBuffer);
+    if (!explicitVersion) {
+        targetVersion = internalVersion;
         if (!isValidSdkVersion(targetVersion)) {
             throw new Error(`Latest typings tarball reported an unexpected version: ${targetVersion}`);
         }
     }
-    const targetInternalVersion = versionInsideTarball(targetBuffer);
-    if (targetInternalVersion !== targetVersion) {
+    if (internalVersion !== targetVersion) {
         throw new Error(
-            `Typings tarball for ${targetVersion} reports version ${targetInternalVersion}. Nothing was changed.`,
+            `Typings tarball for ${targetVersion} reports version ${internalVersion}. Nothing was changed.`,
         );
     }
 
-    if (versionFromPinUrl(currentUrl) === targetVersion) {
+    if (versionFromPinUrl(currentUrl) === targetVersion && lockVersion === targetVersion) {
         console.log(`Already at ${targetVersion}. Nothing to do.`);
         return;
     }
@@ -222,26 +267,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
 
     if (currentVersion && currentVersion !== targetVersion) {
-        try {
-            const currentBuffer = await downloadBuffer(pinUrlForVersion(currentVersion));
-            const diffLines = declarationDiffLines(
-                readTarballMember(currentBuffer, 'package/index.d.ts'),
-                readTarballMember(targetBuffer, 'package/index.d.ts'),
-            );
-            console.log(`Typings declaration diff (${currentVersion} -> ${targetVersion}):`);
-            if (diffLines.length === 0) {
-                console.log('(no declaration changes)');
-            } else {
-                for (const line of diffLines.slice(0, MAX_DIFF_LINES_TO_PRINT)) {
-                    console.log(line);
-                }
-                if (diffLines.length > MAX_DIFF_LINES_TO_PRINT) {
-                    console.log(`... and ${diffLines.length - MAX_DIFF_LINES_TO_PRINT} more lines`);
-                }
-            }
-        } catch (error) {
-            console.log(`Declaration diff unavailable: ${error.message}`);
-        }
+        await printDeclarationDiff(currentVersion, targetVersion, targetBuffer);
     }
 
     writeFileSync(packageJsonPath, replaceTypingsUrl(packageJsonText, pinUrlForVersion(targetVersion)));
