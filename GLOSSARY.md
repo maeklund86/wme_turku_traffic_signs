@@ -61,5 +61,4 @@ A client-side script executed via a browser script manager (such as Tampermonkey
 _Avoid_: Standalone extension, native plugin
 
 **WME SDK typings**:
-Waze's published TypeScript declarations for the WME SDK. Each repo pins one version by its immutable versioned URL and updates it only through `npm run update-sdk`.
-_Avoid_: latest typings, vendored typings
+See the shared definition in the WME theme [`GLOSSARY-MAP.md`](../GLOSSARY-MAP.md) in homerepo.
