@@ -1,10 +1,16 @@
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 // This repo's tsconfig deliberately has no Node types (types: ["tampermonkey"]).
 // The update script is plain Node .mjs, so this test loads it and the Node
 // builtins it needs through variable-specifier dynamic imports and describes
-// the used surface locally. That keeps the script byte-identical to the copy
-// in wme_rpp_visualizer without adding an @types/node dependency for one test.
+// the used surface locally, without adding an @types/node dependency for
+// one test.
+//
+// The script lives at the WME theme root (`repos/wme/scripts/` in homerepo),
+// outside this repo. A relative import would be clamped to this repo root by
+// the test runner, so load it by the absolute file path from this file's
+// URL. A standalone clone of this repo has no theme root beside it and no
+// shared script; skip the suites instead of failing.
 
 interface BufferInstance extends Uint8Array {
   write(value: string, offset: number, encoding: string): number;
@@ -27,22 +33,45 @@ interface UpdateSdkScript {
   versionFromPinUrl(url: string): string | null;
 }
 
-let BufferImpl: BufferConstructor;
-let gzipSyncImpl: (input: BufferInstance) => BufferInstance;
-let sdk: UpdateSdkScript;
+const bufferSpecifier = "node:buffer";
+const zlibSpecifier = "node:zlib";
+const urlSpecifier = "node:url";
+const bufferModule = (await import(bufferSpecifier)) as unknown as { Buffer: BufferConstructor };
+const zlibModule = (await import(zlibSpecifier)) as unknown as {
+  gzipSync(input: Uint8Array): Uint8Array;
+};
+const urlModule = (await import(urlSpecifier)) as unknown as {
+  fileURLToPath(url: string | URL): string;
+  URL: typeof URL;
+};
+const moduleSpecifier = "node:module";
+const moduleModule = (await import(moduleSpecifier)) as unknown as {
+  createRequire: (filename: string) => (id: string) => UpdateSdkScript;
+};
+const BufferImpl: BufferConstructor = bufferModule.Buffer;
+const gzipSyncImpl = (input: BufferInstance) => zlibModule.gzipSync(input) as BufferInstance;
+const fsSpecifier = "node:fs";
+const fsModule = (await import(fsSpecifier)) as unknown as {
+  existsSync: (path: string) => boolean;
+};
 
-beforeAll(async () => {
-  const bufferSpecifier = "node:buffer";
-  const zlibSpecifier = "node:zlib";
-  const scriptSpecifier = "../scripts/update-wme-sdk-typings.mjs";
-  const bufferModule = (await import(bufferSpecifier)) as unknown as { Buffer: BufferConstructor };
-  const zlibModule = (await import(zlibSpecifier)) as unknown as {
-    gzipSync(input: Uint8Array): Uint8Array;
-  };
-  BufferImpl = bufferModule.Buffer;
-  gzipSyncImpl = (input) => zlibModule.gzipSync(input) as BufferInstance;
-  sdk = (await import(scriptSpecifier)) as unknown as UpdateSdkScript;
-});
+// Use Node's URL, not the jsdom global: fileURLToPath rejects the jsdom URL class.
+const scriptPath = urlModule.fileURLToPath(
+  new urlModule.URL("../../scripts/update-wme-sdk-typings.mjs", import.meta.url),
+);
+// A standalone clone has no theme root beside it, so no shared script
+// exists there. Skip the suites only then. If the script exists, load it
+// directly: a load failure must fail the tests, not skip them. Node's
+// require loads the .mjs directly, because the test runner's import
+// pipeline clamps relative imports to this repo root and refuses files
+// outside it.
+const hasSharedScript = fsModule.existsSync(scriptPath);
+const loadedSdk: UpdateSdkScript | null = hasSharedScript
+  ? moduleModule.createRequire(import.meta.url)(scriptPath)
+  : null;
+// The suites skip when hasSharedScript is false, so they never call sdk then.
+const sdk: UpdateSdkScript = loadedSdk as UpdateSdkScript;
+const describeSdk = hasSharedScript ? describe : describe.skip;
 
 function buildTarGz(members: Array<[string, string] | [string, string, string]>): BufferInstance {
   const chunks: BufferInstance[] = [];
@@ -65,7 +94,7 @@ function buildTarGz(members: Array<[string, string] | [string, string, string]>)
   return gzipSyncImpl(BufferImpl.concat(chunks));
 }
 
-describe("pinned typings URL", () => {
+describeSdk("pinned typings URL", () => {
   it("builds the immutable versioned URL for a typings version", () => {
     expect(sdk.pinUrlForVersion("v2.382-8-g2fdf5cd1cc")).toBe(
       "https://web-assets.waze.com/wme_sdk_docs/production/v2.382-8-g2fdf5cd1cc/wme-sdk-typings.tgz",
@@ -105,7 +134,9 @@ describe("pinned typings URL", () => {
   });
 
   it("orders typings versions by their numeric parts", () => {
-    expect(sdk.compareSdkVersions("v2.382-8-g2fdf5cd1cc", "v2.378-6-g016d6916f4")).toBeGreaterThan(0);
+    expect(sdk.compareSdkVersions("v2.382-8-g2fdf5cd1cc", "v2.378-6-g016d6916f4")).toBeGreaterThan(
+      0,
+    );
     expect(sdk.compareSdkVersions("v2.378-6-g016d6916f4", "v2.382-8-g2fdf5cd1cc")).toBeLessThan(0);
     expect(sdk.compareSdkVersions("v2.382-8-g2fdf5cd1cc", "v2.382-8-g2fdf5cd1cc")).toBe(0);
     expect(sdk.compareSdkVersions("v2.382-8-g0000000", "v2.382-8-g2fdf5cd1cc")).toBeLessThan(0);
@@ -129,12 +160,15 @@ describe("pinned typings URL", () => {
 
   it("fails when package.json has no typings entry", () => {
     expect(() =>
-      sdk.replaceTypingsUrl('{\n  "devDependencies": {}\n}\n', sdk.pinUrlForVersion("v2.382-8-g2fdf5cd1cc")),
+      sdk.replaceTypingsUrl(
+        '{\n  "devDependencies": {}\n}\n',
+        sdk.pinUrlForVersion("v2.382-8-g2fdf5cd1cc"),
+      ),
     ).toThrow("wme-sdk-typings entry not found in package.json");
   });
 });
 
-describe("typings lock entry removal", () => {
+describeSdk("typings lock entry removal", () => {
   it("removes only the typings entry and keeps the lockfile formatting", () => {
     const before = `{
   "name": "demo",
@@ -192,7 +226,7 @@ describe("typings lock entry removal", () => {
   });
 });
 
-describe("tarball member reading", () => {
+describeSdk("tarball member reading", () => {
   it("reads a named member from a gzipped tarball", () => {
     const tarball = buildTarGz([
       ["package/package.json", '{\n  "version": "v2.382-8-g2fdf5cd1cc"\n}\n'],
@@ -201,7 +235,9 @@ describe("tarball member reading", () => {
     expect(sdk.readTarballMember(tarball, "package/package.json")).toBe(
       '{\n  "version": "v2.382-8-g2fdf5cd1cc"\n}\n',
     );
-    expect(sdk.readTarballMember(tarball, "package/index.d.ts")).toBe('declare const READY: "ready";\n');
+    expect(sdk.readTarballMember(tarball, "package/index.d.ts")).toBe(
+      'declare const READY: "ready";\n',
+    );
   });
 
   it("fails when the member is not in the tarball", () => {
@@ -214,14 +250,18 @@ describe("tarball member reading", () => {
   it("reads a member whose name is split across the ustar prefix field", () => {
     const prefix = "package/" + "a".repeat(40);
     const tarball = buildTarGz([["index.d.ts", 'declare const READY: "ready";\n', prefix]]);
-    expect(sdk.readTarballMember(tarball, `${prefix}/index.d.ts`)).toBe('declare const READY: "ready";\n');
+    expect(sdk.readTarballMember(tarball, `${prefix}/index.d.ts`)).toBe(
+      'declare const READY: "ready";\n',
+    );
   });
 });
 
-describe("declaration diff lines", () => {
+describeSdk("declaration diff lines", () => {
   it("lists removed then added declaration lines, ignoring blank lines", () => {
-    const before = '\tdeclare const READY: "ready";\n\tdeclare const OLD: "old";\n\n\tdeclare const SAME: "same";\n';
-    const after = '\tdeclare const READY: "ready";\n\tdeclare const SAME: "same";\n\tdeclare const NEW: "new";\n';
+    const before =
+      '\tdeclare const READY: "ready";\n\tdeclare const OLD: "old";\n\n\tdeclare const SAME: "same";\n';
+    const after =
+      '\tdeclare const READY: "ready";\n\tdeclare const SAME: "same";\n\tdeclare const NEW: "new";\n';
     expect(sdk.declarationDiffLines(before, after)).toEqual([
       '- declare const OLD: "old";',
       '+ declare const NEW: "new";',

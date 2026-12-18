@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
     "check": "npm run typecheck && npm run test",
-    "update-sdk": "node scripts/update-wme-sdk-typings.mjs"
+    "update-sdk": "node ../scripts/update-wme-sdk-typings.mjs"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",
