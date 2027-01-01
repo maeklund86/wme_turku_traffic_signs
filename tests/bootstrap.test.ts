@@ -824,7 +824,9 @@ describe("visual overlay wiring", () => {
     rowFor("C38").click();
     buttonNamed(pane, "Exclude C38").click();
 
-    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"));
+    await vi.waitFor(() =>
+      expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"),
+    );
 
     // A viewport that holds no excluded sign keeps the short, plain count.
     fake.map.getMapExtent.mockResolvedValue([22.2519, 60.4499, 22.2525, 60.4505]);
@@ -872,19 +874,27 @@ describe("visual overlay wiring", () => {
     ]);
     const pane = await paneOf(fake.registerScriptTab);
     const rowFor = (code: string) =>
-      rowsOf(pane).find((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent === code)!;
+      rowsOf(pane).find(
+        (row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent === code,
+      )!;
     const visibleCodes = () =>
       rowsOf(pane).map((row) => row.querySelector(`.${SIGN_ROW_CODE_CLASS}`)?.textContent);
 
     rowFor("C38").click();
     buttonNamed(pane, "Exclude C38").click();
-    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"));
+    await vi.waitFor(() =>
+      expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"),
+    );
     rowFor("C39").click();
     buttonNamed(pane, "Exclude C39").click();
-    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("0 signs in view (3 excluded)"));
+    await vi.waitFor(() =>
+      expect(listHeaderOf(pane).textContent).toBe("0 signs in view (3 excluded)"),
+    );
 
     buttonNamed(pane, "Remove C39").click();
-    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"));
+    await vi.waitFor(() =>
+      expect(listHeaderOf(pane).textContent).toBe("1 sign in view (2 excluded)"),
+    );
     expect(visibleCodes()).toEqual(["C39"]);
     // Focus stays in the block, on the entry that remains.
     expect(document.activeElement?.textContent).toBe("Remove C38");
@@ -912,7 +922,9 @@ describe("visual overlay wiring", () => {
     );
     parkingRow!.click();
     buttonNamed(pane, "Exclude C38").click();
-    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("2 signs in view (1 excluded)"));
+    await vi.waitFor(() =>
+      expect(listHeaderOf(pane).textContent).toBe("2 signs in view (1 excluded)"),
+    );
 
     fake.map.addFeatureToLayer.mockClear();
     buttonNamed(pane, "Select none").click();
@@ -926,10 +938,15 @@ describe("visual overlay wiring", () => {
 
     fake.map.addFeatureToLayer.mockClear();
     buttonNamed(pane, "Select all").click();
-    await vi.waitFor(() => expect(listHeaderOf(pane).textContent).toBe("2 signs in view (1 excluded)"));
+    await vi.waitFor(() =>
+      expect(listHeaderOf(pane).textContent).toBe("2 signs in view (1 excluded)"),
+    );
     expect(visibleCodes()).toEqual(["C32_2", "C38.1"]);
     await vi.waitFor(() =>
-      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual(["speed", "parking-variant"]),
+      expect(addedFeatures(fake).map((feature) => feature.id)).toEqual([
+        "speed",
+        "parking-variant",
+      ]),
     );
   });
 
