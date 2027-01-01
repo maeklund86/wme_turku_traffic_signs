@@ -52,17 +52,9 @@ export function openSignCategoryFilter(
   const selected = new Set<SignFilterKey>(SIGN_FILTER_KEYS);
   const controls: CategoryControl[] = [];
 
-  const selectAll = createActionButton(
-    document,
-    "Select all",
-    SIGN_CATEGORY_FILTER_ACTION_CLASS,
-  );
+  const selectAll = createActionButton(document, "Select all", SIGN_CATEGORY_FILTER_ACTION_CLASS);
   selectAll.addEventListener("click", () => setSelectedAndNotify(null));
-  const selectNone = createActionButton(
-    document,
-    "Select none",
-    SIGN_CATEGORY_FILTER_ACTION_CLASS,
-  );
+  const selectNone = createActionButton(document, "Select none", SIGN_CATEGORY_FILTER_ACTION_CLASS);
   selectNone.addEventListener("click", () => setSelectedAndNotify([]));
   actions.append(selectAll, selectNone);
 
